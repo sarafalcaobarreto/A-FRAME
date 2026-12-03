@@ -2,67 +2,83 @@
 <html lang="pt">
 <head>
   <meta charset="utf-8">
-  <title>GREENWARE · câmera</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>GREENWARE · tag tracking</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@ar-js-org/ar.js@3.4.7/aframe/build/aframe-ar.js"></script>
   <style>
-    html, body { margin: 0; height: 100%; background: #222622; overflow: hidden; }
-    video {
-      position: fixed; inset: 0;
-      width: 100vw; height: 100vh; height: 100dvh;
-      object-fit: cover;
-    }
-    #inicio {
-      position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
-      z-index: 10; padding: 18px 32px; border: 0; border-radius: 16px;
-      background: #D8F36A; color: #222622;
-      font: 700 20px Helvetica, Arial, sans-serif;
-    }
-    #msg {
-      position: fixed; left: 16px; right: 16px; bottom: 24px;
-      z-index: 10; padding: 12px 16px; border-radius: 14px;
-      background: rgba(34,38,34,.9); color: #D8F36A;
-      font: 600 15px Helvetica, Arial, sans-serif; text-align: center;
-      display: none;
+    body { margin: 0; overflow: hidden; background: #222622; }
+    #estado {
+      position: fixed; left: 12px; right: 12px; top: 12px; z-index: 10;
+      padding: 10px 14px; border-radius: 14px; text-align: center;
+      background: rgba(34,38,34,.88); color: #D8F36A;
+      font: 600 15px Helvetica, Arial, sans-serif;
     }
   </style>
 </head>
 <body>
-  <video id="video" autoplay playsinline muted></video>
-  <button id="inicio">🌿 Ativar câmera</button>
-  <div id="msg"></div>
+  <div id="estado">⏳ A carregar…</div>
+
+  <a-scene embedded
+           vr-mode-ui="enabled: false"
+           renderer="logarithmicDepthBuffer: true"
+           arjs="sourceType: webcam; debugUIEnabled: false;">
+
+    <!-- timeout: se o modelo falhar, a cena arranca na mesma ao fim de 10 s -->
+    <a-assets timeout="10000">
+      <a-asset-item id="esfera" src="green_sphere.gltf"></a-asset-item>
+    </a-assets>
+
+    <a-light type="ambient" intensity="0.9"></a-light>
+    <a-light type="directional" intensity="0.8" position="1 3 2"></a-light>
+
+    <!-- TAG: marcador Hiro como placeholder até termos a nossa imagem -->
+    <a-marker preset="hiro" id="tag">
+
+      <!-- inclinação da órbita (0 = plana) -->
+      <a-entity rotation="15 0 0">
+
+        <!-- pivô que roda sobre o centro da tag (uma volta a cada 8 segundos) -->
+        <a-entity animation="property: rotation; from: 0 0 0; to: 0 360 0;
+                             dur: 8000; easing: linear; loop: true">
+
+          <!-- a esfera: distância ao centro = primeiro número da position -->
+          <a-entity gltf-model="#esfera"
+                    position="1 0.3 0"
+                    scale="1.5 1.5 1.5"
+                    animation="property: rotation; from: 0 0 0; to: 0 -360 0;
+                               dur: 3000; easing: linear; loop: true"></a-entity>
+        </a-entity>
+
+        <!-- anel da trajetória (podes apagar este bloco) -->
+        <a-torus position="0 0.3 0" rotation="90 0 0"
+                 radius="1" radius-tubular="0.005"
+                 color="#D8F36A" opacity="0.5" material="shader: flat"></a-torus>
+      </a-entity>
+
+    </a-marker>
+
+    <a-entity camera></a-entity>
+  </a-scene>
 
   <script>
-    const video = document.getElementById('video');
-    const botao = document.getElementById('inicio');
-    const msg = document.getElementById('msg');
+    const estado = document.getElementById('estado');
+    const tag = document.getElementById('tag');
+    const modelo = document.getElementById('esfera');
+    let modeloOk = false;
 
-    function erro(texto) {
-      msg.textContent = texto;
-      msg.style.display = 'block';
-    }
+    modelo.addEventListener('loaded', () => { modeloOk = true; });
+    modelo.addEventListener('error', () => {
+      estado.textContent = '⚠️ Não encontrei o green_sphere.gltf. Ele tem de estar na mesma pasta do index.html.';
+    });
 
-    botao.addEventListener('click', async () => {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        erro('Este browser não permite usar a câmera aqui. Confirma que o endereço começa por https://');
-        return;
-      }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } },  // câmera de trás no telemóvel
-          audio: false
-        });
-        video.srcObject = stream;
-        await video.play();
-        botao.style.display = 'none';
-        msg.style.display = 'none';
-        // tenta ecrã inteiro (no iPhone não é suportado, e não faz mal)
-        try { await document.documentElement.requestFullscreen(); } catch (e) {}
-      } catch (e) {
-        if (e.name === 'NotAllowedError') erro('Câmera bloqueada. Toca no cadeado ao lado do endereço e permite a câmera.');
-        else if (e.name === 'NotFoundError') erro('Não encontrei nenhuma câmera neste dispositivo.');
-        else if (e.name === 'NotReadableError') erro('A câmera está a ser usada por outra app. Fecha-a e tenta de novo.');
-        else erro('Erro: ' + e.name + ' – ' + e.message);
-      }
+    document.querySelector('a-scene').addEventListener('loaded', () => {
+      if (modeloOk) estado.textContent = '🌿 Aponta a câmera para a tag';
+    });
+
+    tag.addEventListener('markerFound', () => { estado.textContent = '✅ Tag detetada!'; });
+    tag.addEventListener('markerLost',  () => {
+      estado.textContent = modeloOk ? '🔍 Tag perdida, aponta de novo' : estado.textContent;
     });
   </script>
 </body>
