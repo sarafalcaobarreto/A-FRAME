@@ -1,1 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <title>GREENWARE · teste 1</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@ar-js-org/ar.js@3.4.7/aframe/build/aframe-ar.js"></script>
+  <style>
+    body { margin: 0; overflow: hidden; }
+    #dica {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+      z-index: 10; padding: 10px 18px; border-radius: 14px;
+      background: rgba(34,38,34,.85); color: #D8F36A;
+      font: 600 15px Helvetica, Arial, sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <div id="dica">🌿 Aponta a câmera para a tag</div>
 
+  <a-scene embedded
+           vr-mode-ui="enabled: false"
+           renderer="logarithmicDepthBuffer: true; colorManagement: true"
+           arjs="sourceType: webcam; debugUIEnabled: false;">
+
+    <a-assets>
+      <a-asset-item id="esfera" src="green_sphere.gltf"></a-asset-item>
+    </a-assets>
+
+    <a-light type="ambient" intensity="0.9"></a-light>
+    <a-light type="directional" intensity="0.8" position="1 3 2"></a-light>
+
+    <a-marker preset="hiro" id="tag">
+      <a-entity rotation="15 0 0">
+        <a-entity animation="property: rotation; from: 0 0 0; to: 0 360 0;
+                             dur: 8000; easing: linear; loop: true">
+          <a-entity gltf-model="#esfera"
+                    position="1 0.3 0"
+                    scale="1.5 1.5 1.5"
+                    animation="property: rotation; from: 0 0 0; to: 0 -360 0;
+                               dur: 3000; easing: linear; loop: true"></a-entity>
+        </a-entity>
+        <a-torus position="0 0.3 0" rotation="90 0 0"
+                 radius="1" radius-tubular="0.005"
+                 color="#D8F36A" opacity="0.5" material="shader: flat"></a-torus>
+      </a-entity>
+    </a-marker>
+
+    <a-entity camera></a-entity>
+  </a-scene>
+
+  <script>
+    const tag = document.getElementById('tag'), dica = document.getElementById('dica');
+    tag.addEventListener('markerFound', () => dica.style.display = 'none');
+    tag.addEventListener('markerLost',  () => dica.style.display = 'block');
+  </script>
+</body>
+</html>
