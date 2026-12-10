@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <title>GREENWARE · ícones em órbita</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  <style>
+    body { margin: 0; overflow: hidden; background: #222622; }
+    #estado {
+      position: fixed; left: 12px; right: 12px; top: 12px; z-index: 10;
+      padding: 10px 14px; border-radius: 14px; text-align: center;
+      background: rgba(34,38,34,.88); color: #D8F36A;
+      font: 600 15px Helvetica, Arial, sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <div id="estado">⏳ A carregar…</div>
+
+  <a-scene mindar-image="imageTargetSrc: ./targets.mind; uiLoading: no; uiScanning: no; uiError: no;"
+           color-space="sRGB"
+           renderer="colorManagement: true, physicallyCorrectLights"
+           vr-mode-ui="enabled: false"
+           device-orientation-permission-ui="enabled: false">
+
+    <a-assets timeout="15000">
+      <a-asset-item id="icones" src="ICONS.glb"></a-asset-item>
+    </a-assets>
+
+    <a-light type="ambient" intensity="1.2"></a-light>
+    <a-light type="directional" intensity="1" position="1 2 3"></a-light>
+
+    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+    <a-entity id="tag" mindar-image-target="targetIndex: 0">
+
+      <!-- órbita levantada 0.3 acima da imagem e quase paralela a ela (inclinação) -->
+      <a-entity position="0 0 0.3" rotation="75 0 0">
+
+        <!-- pivô: roda sobre o centro da tag (uma volta a cada 12 segundos).
+             O componente icones-orbita tira os 4 ícones do ficheiro ICONS.glb
+             e distribui-os em círculo, sempre virados para a câmera. -->
+        <a-entity gltf-model="#icones"
+                  icones-orbita="nomes: Icon_Algodao, Icon_Gota, Icon_Ampulheta, Icon_Aviso; raio: 0.8; tamanho: 0.3"
+                  animation="property: rotation; from: 0 0 0; to: 0 360 0;
+                             dur: 12000; easing: linear; loop: true"></a-entity>
+
+        <!-- anel da trajetória (podes apagar este bloco) -->
+        <a-torus rotation="90 0 0" radius="0.8" radius-tubular="0.004"
+                 color="#D8F36A" opacity="0.5" material="shader: flat"></a-torus>
+      </a-entity>
+
+    </a-entity>
+  </a-scene>
+
+  <script>
+    // Componente: pega no ICONS.glb, isola cada ícone pelo nome, centra-o,
+    // ajusta o tamanho, distribui-os num círculo e vira-os para a câmera.
+    AFRAME.registerComponent('icones-orbita', {
+      schema: {
+        nomes:   { type: 'array',  default: [] },   // nomes dos ícones no ficheiro
+        raio:    { type: 'number', default: 0.8 },  // distância ao centro da tag
+        tamanho: { type: 'number', default: 0.3 }   // tamanho de cada ícone (tag = 1)
+      },
+      init() {
+        this.holders = [];
+        this.camPos = new AFRAME.THREE.Vector3();
+        this.el.addEventListener('model-loaded', () => this.montar());
+      },
+      montar() {
+        const THREE = AFRAME.THREE;
+        const raiz = this.el.getObject3D('mesh');
+        if (!raiz) return;
+
+        const grupo = new THREE.Group();
+        const nomes = this.data.nomes;
+        const faltam = [];
+
+        nomes.forEach((nome, i) => {
+          let alvo = null;
+          raiz.traverse(o => { if (o.name === nome) alvo = o; });
+          if (!alvo) { faltam.push(nome); return; }
+
+          // cópia do ícone, sem a posição que tinha na cena original
+          const icone = alvo.clone(true);
+          icone.position.set(0, 0, 0);
+          icone.updateMatrixWorld(true);
+
+          // centra e normaliza o tamanho
+          const caixa = new THREE.Box3().setFromObject(icone);
+          const centro = caixa.getCenter(new THREE.Vector3());
+          const dim = caixa.getSize(new THREE.Vector3());
+          icone.position.sub(centro);
+
+          const holder = new THREE.Group();
+          holder.add(icone);
+          holder.scale.setScalar(this.data.tamanho / Math.max(dim.x, dim.y, dim.z));
+
+          // posição no círculo
+          const ang = (i / nomes.length) * Math.PI * 2;
+          holder.position.set(Math.cos(ang) * this.data.raio, 0, Math.sin(ang) * this.data.raio);
+
+          grupo.add(holder);
+          this.holders.push(holder);
+        });
+
+        this.el.setObject3D('mesh', grupo);   // substitui a cena inteira só pelos ícones
+        this.el.emit(faltam.length ? 'icones-erro' : 'icones-prontos', { faltam });
+      },
+      tick() {
+        if (!this.holders.length) return;
+        const cam = this.el.sceneEl.camera;
+        if (!cam) return;
+        cam.getWorldPosition(this.camPos);
+        this.holders.forEach(h => h.lookAt(this.camPos));  // ícones sempre virados para ti
+      }
+    });
+
+    // faixa de estado
+    const estado = document.getElementById('estado');
+    const cena = document.querySelector('a-scene');
+    const tag = document.getElementById('tag');
+    const orbita = document.querySelector('[icones-orbita]');
+
+    let prontos = false;
+    orbita.addEventListener('icones-prontos', () => { prontos = true; });
+    orbita.addEventListener('icones-erro', (e) => {
+      estado.textContent = '⚠️ Não encontrei no ficheiro: ' + e.detail.faltam.join(', ');
+    });
+    document.getElementById('icones').addEventListener('error', () => {
+      estado.textContent = '⚠️ Não encontrei o ICONS.glb na pasta (confirma o nome, com maiúsculas).';
+    });
+
+    cena.addEventListener('arReady', () => {
+      if (!estado.textContent.startsWith('⚠️')) estado.textContent = '🌿 Aponta a câmera para a imagem';
+    });
+    cena.addEventListener('arError', () => {
+      estado.textContent = '⚠️ Erro ao arrancar a câmera/tracking. Verifica o targets.mind e a permissão da câmera.';
+    });
+    tag.addEventListener('targetFound', () => { estado.textContent = '✅ Tag detetada!'; });
+    tag.addEventListener('targetLost',  () => { estado.textContent = '🔍 Tag perdida, aponta de novo'; });
+  </script>
+</body>
+</html>
