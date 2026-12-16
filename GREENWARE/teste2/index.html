@@ -14,10 +14,17 @@
       background: rgba(34,38,34,.88); color: #D8F36A;
       font: 600 15px Helvetica, Arial, sans-serif;
     }
+    #modelo {
+      position: fixed; left: 12px; right: 12px; top: 62px; z-index: 10;
+      padding: 8px 14px; border-radius: 14px; text-align: center;
+      background: rgba(34,38,34,.88); color: #E9E8DF;
+      font: 600 13px Helvetica, Arial, sans-serif;
+    }
   </style>
 </head>
 <body>
   <div id="estado">⏳ A carregar…</div>
+  <div id="modelo">📦 Modelo: a carregar…</div>
 
   <a-scene mindar-image="imageTargetSrc: ./targets.mind; uiLoading: no; uiScanning: no; uiError: no;"
            color-space="sRGB"
@@ -57,7 +64,10 @@
         cartoes: { type: 'boolean', default: true }
       },
       init() {
-        this.el.addEventListener('model-loaded', () => this.montar());
+        this.el.addEventListener('model-loaded', () => {
+          try { this.montar(); }
+          catch (e) { this.el.emit('painel-erro-js', { msg: e.message }); }
+        });
       },
       montar() {
         const THREE = AFRAME.THREE;
@@ -150,21 +160,27 @@
       }
     });
 
-    // ---------- faixa de estado ----------
-    const estado = document.getElementById('estado');
+    // ---------- faixas de estado ----------
+    const estado = document.getElementById('estado');   // câmera e tag
+    const modelo = document.getElementById('modelo');   // modelo 3D (fica sempre visível)
     const cena = document.querySelector('a-scene');
     const tag = document.getElementById('tag');
     const painel = document.querySelector('[painel-ar]');
 
-    painel.addEventListener('painel-erro', (e) => {
-      estado.textContent = '⚠️ Não encontrei no ficheiro: ' + e.detail.faltam.join(', ');
-    });
-    document.getElementById('icones').addEventListener('error', () => {
-      estado.textContent = '⚠️ Não encontrei o ICONS.glb na pasta (confirma o nome, com maiúsculas).';
-    });
-    cena.addEventListener('arReady', () => {
-      if (!estado.textContent.startsWith('⚠️')) estado.textContent = '🌿 Aponta a câmera para a imagem';
-    });
+    // 1) o ficheiro existe na pasta? (se não, diz o erro exato)
+    fetch('ICONS.glb', { method: 'HEAD' })
+      .then(r => { if (!r.ok) modelo.textContent = '❌ ICONS.glb não encontrado (erro ' + r.status + '). Tem de estar na mesma pasta do index.html, com este nome exato.'; })
+      .catch(() => { modelo.textContent = '❌ Não consegui pedir o ICONS.glb.'; });
+
+    // 2) o modelo carregou e foi montado?
+    painel.addEventListener('model-loaded', () => { modelo.textContent = '📦 Modelo carregado, a montar o painel…'; });
+    painel.addEventListener('model-error',  () => { modelo.textContent = '❌ O ICONS.glb não abriu (ficheiro em falta ou danificado).'; });
+    painel.addEventListener('painel-pronto', () => { modelo.textContent = '✅ Painel montado'; });
+    painel.addEventListener('painel-erro', (e) => { modelo.textContent = '⚠️ Não encontrei no ficheiro: ' + e.detail.faltam.join(', '); });
+    painel.addEventListener('painel-erro-js', (e) => { modelo.textContent = '⚠️ Erro ao montar o painel: ' + e.detail.msg; });
+
+    // 3) câmera e tag
+    cena.addEventListener('arReady', () => { estado.textContent = '🌿 Aponta a câmera para a imagem'; });
     cena.addEventListener('arError', () => {
       estado.textContent = '⚠️ Erro ao arrancar a câmera/tracking. Verifica o targets.mind e a permissão da câmera.';
     });
