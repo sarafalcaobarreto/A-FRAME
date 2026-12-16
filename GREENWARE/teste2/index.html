@@ -44,11 +44,19 @@
     <!-- A TAG. Tudo o que está lá dentro fica colado a ela (1 unidade = largura da imagem). -->
     <a-entity id="tag" mindar-image-target="targetIndex: 0">
 
+      <!-- TESTE (apaga depois): moldura lima = contorno da tag; cubo rosa = centro da tag -->
+      <a-plane width="1" height="1" position="0 0 0.01" material="shader: flat; wireframe: true; color: #D8F36A"></a-plane>
+      <a-box width="0.12" height="0.12" depth="0.12" position="0 0 0.1" material="shader: flat; color: #FF2FA0"></a-box>
+
       <!-- O PAINEL: o ICONS.glb inteiro, PARADO, à volta da tag.
-           folga   = espaço livre no meio, onde fica a tag (1 = largura da tag; maior = painel maior e mais afastado)
-           cartoes = fundo claro atrás de cada bloco, para o texto escuro ler-se sobre a câmera -->
+           scale    = tamanho do painel (maior = painel maior)
+           position = centra o painel na tag. Se mudares o scale, muda a position:
+                      x = 0.255 × scale   |   y = -7.425 × scale   |   z = 0.05
+           cartoes  = fundo claro atrás de cada bloco, para o texto escuro ler-se sobre a câmera -->
       <a-entity gltf-model="#icones"
-                painel-ar="folga: 1.15; cartoes: true"></a-entity>
+                position="0.0455 -1.324 0.05"
+                scale="0.1783 0.1783 0.1783"
+                painel-ar="cartoes: true"></a-entity>
 
     </a-entity>
   </a-scene>
@@ -56,11 +64,10 @@
   <script>
     // Componente painel-ar:
     //  1) carrega o ICONS.glb tal como foi desenhado (4 blocos: ícone + textos)
-    //  2) centra o painel na tag e ajusta o tamanho
-    //  3) põe um cartão translúcido atrás de cada bloco (estilo etiqueta do protótipo)
+    //  2) põe um cartão translúcido atrás de cada bloco (estilo etiqueta do protótipo)
+    //  O tamanho e a posição do painel estão no HTML (scale e position da entidade).
     AFRAME.registerComponent('painel-ar', {
       schema: {
-        folga:   { type: 'number',  default: 1.15 },  // espaço livre no meio (largura da tag = 1)
         cartoes: { type: 'boolean', default: true }
       },
       init() {
@@ -82,7 +89,6 @@
           ['Icon_Aviso',     'Txt_Impacto', 'Txt_CO', 'Txt_CO_2', 'Txt_Habitante']
         ];
 
-        raiz.position.set(0, 0, 0); raiz.scale.setScalar(1); raiz.rotation.set(0, 0, 0);
         raiz.updateWorldMatrix(true, true);
         const inv = new THREE.Matrix4().copy(raiz.matrixWorld).invert();
 
@@ -144,19 +150,7 @@
           });
         }
 
-        // enquadramento: o espaço livre no meio = distância entre os blocos da esquerda e da direita
-        const esq = caixas.filter(c => (c.min.x + c.max.x) / 2 < 0);
-        const dir = caixas.filter(c => (c.min.x + c.max.x) / 2 >= 0);
-        const meioEsq = esq.length ? Math.max(...esq.map(c => c.max.x)) : -3;
-        const meioDir = dir.length ? Math.min(...dir.map(c => c.min.x)) : 3;
-        const escala = this.data.folga / Math.max(0.01, meioDir - meioEsq);
-
-        const todo = new THREE.Box3(); caixas.forEach(c => todo.union(c));
-        const centro = todo.getCenter(new THREE.Vector3());
-
-        raiz.scale.setScalar(escala);
-        raiz.position.set(-centro.x * escala, -centro.y * escala, 0.05);   // centrado na tag, quase colado a ela
-        this.el.emit('painel-pronto');
+        this.el.emit('painel-pronto', { cartoes: this.data.cartoes ? caixas.length : 0 });
       }
     });
 
@@ -175,7 +169,7 @@
     // 2) o modelo carregou e foi montado?
     painel.addEventListener('model-loaded', () => { modelo.textContent = '📦 Modelo carregado, a montar o painel…'; });
     painel.addEventListener('model-error',  () => { modelo.textContent = '❌ O ICONS.glb não abriu (ficheiro em falta ou danificado).'; });
-    painel.addEventListener('painel-pronto', () => { modelo.textContent = '✅ Painel montado'; });
+    painel.addEventListener('painel-pronto', (e) => { modelo.textContent = '✅ Painel montado (' + e.detail.cartoes + ' cartões)'; });
     painel.addEventListener('painel-erro', (e) => { modelo.textContent = '⚠️ Não encontrei no ficheiro: ' + e.detail.faltam.join(', '); });
     painel.addEventListener('painel-erro-js', (e) => { modelo.textContent = '⚠️ Erro ao montar o painel: ' + e.detail.msg; });
 
